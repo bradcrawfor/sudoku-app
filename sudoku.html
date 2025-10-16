@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Sudoku</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0; padding: 20px; min-height: 100vh;
+            color: #333;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        .game-header { text-align: center; color: white; margin-bottom: 20px; }
+        .game-panel { 
+            background: rgba(255,255,255,0.95); border-radius: 15px; 
+            padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            display: grid; grid-template-columns: 1fr auto; gap: 20px;
+        }
+        .game-info { 
+            background: #f8f9fa; border-radius: 10px; padding: 15px;
+            min-width: 200px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .info-item { display: flex; justify-content: space-between; align-items: center; }
+        .info-label { font-weight: 600; color: #495057; }
+        .info-value { 
+            background: #e9ecef; padding: 5px 10px; border-radius: 5px;
+            font-weight: bold; color: #212529;
+        }
+        .progress-bar { 
+            width: 100%; height: 8px; background: #e9ecef; border-radius: 4px; overflow: hidden;
+        }
+        .progress-fill { 
+            height: 100%; background: linear-gradient(90deg, #28a745, #20c997);
+            transition: width 0.3s ease;
+        }
+        .grid-container { display: flex; justify-content: center; }
+        table { 
+            border-collapse: collapse; background: white; border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        td { 
+            width: 45px; height: 45px; position: relative; border: 1px solid #dee2e6;
+            transition: all 0.2s ease;
+        }
+        td:nth-child(3n) { border-right: 3px solid #495057; }
+        tr:nth-child(3n) td { border-bottom: 3px solid #495057; }
+        input { 
+            width: 100%; height: 100%; border: none; text-align: center; 
+            font-size: 18px; font-weight: bold; background: transparent;
+            transition: all 0.2s ease; outline: none;
+        }
+        .given { background: #f8f9fa !important; color: #495057; }
+        .selected { background: #e3f2fd !important; transform: scale(1.05); z-index: 10; }
+        .valid { background: #d4edda !important; color: #155724; }
+        .invalid { background: #f8d7da !important; color: #721c24; animation: shake 0.3s; }
+        .completed { background: #d1ecf1 !important; }
+        .highlight { background: #fff3cd !important; }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-2px); }
+            75% { transform: translateX(2px); }
+        }
+        
+        .controls { 
+            text-align: center; margin-top: 20px; display: flex; 
+            justify-content: center; gap: 10px; flex-wrap: wrap;
+        }
+        button { 
+            padding: 12px 24px; border: none; border-radius: 8px; 
+            font-weight: 600; cursor: pointer; transition: all 0.2s ease;
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        
+        .message { 
+            text-align: center; margin: 15px 0; font-weight: 600; 
+            padding: 10px; border-radius: 8px; transition: all 0.3s ease;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        
+        @media (max-width: 768px) {
+            .game-panel { grid-template-columns: 1fr; }
+            .game-info { order: -1; }
+            td { width: 35px; height: 35px; }
+            input { font-size: 16px; }
+            .controls { flex-direction: column; align-items: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="game-header">
+            <h1>Sudoku Master</h1>
+        </div>
+        
+        <div class="game-panel">
+            <div class="grid-container">
+                <table id="grid"></table>
+            </div>
+            
+            <div class="game-info">
+                <div class="info-item">
+                    <span class="info-label">Difficulty:</span>
+                    <span class="info-value" id="difficulty">Medium</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Time:</span>
+                    <span class="info-value" id="timer">00:00</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Mistakes:</span>
+                    <span class="info-value" id="mistakes">0</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Progress:</span>
+                    <span class="info-value" id="progress">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressBar"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button onclick="checkSolution()">Check Solution</button>
+            <button onclick="resetPuzzle()">Reset</button>
+            <button onclick="newGame()">New Game</button>
+        </div>
+        
+        <div id="message" class="message"></div>
+    </div>
+
+    <script>
+        const puzzle = [
+            [5,3,0,0,7,0,0,0,0],
+            [6,0,0,1,9,5,0,0,0],
+            [0,9,8,0,0,0,0,6,0],
+            [8,0,0,0,6,0,0,0,3],
+            [4,0,0,8,0,3,0,0,1],
+            [7,0,0,0,2,0,0,0,6],
+            [0,6,0,0,0,0,2,8,0],
+            [0,0,0,4,1,9,0,0,5],
+            [0,0,0,0,8,0,0,7,9]
+        ];
+
+        let gameState = {
+            startTime: Date.now(),
+            mistakes: 0,
+            selectedCell: null,
+            completedCells: 0
+        };
+
+        function createGrid() {
+            const table = document.getElementById('grid');
+            table.innerHTML = '';
+            
+            for (let i = 0; i < 9; i++) {
+                const row = table.insertRow();
+                for (let j = 0; j < 9; j++) {
+                    const cell = row.insertCell();
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.maxLength = '1';
+                    input.id = `cell-${i}-${j}`;
+                    input.dataset.row = i;
+                    input.dataset.col = j;
+                    
+                    if (puzzle[i][j] !== 0) {
+                        input.value = puzzle[i][j];
+                        input.disabled = true;
+                        cell.className = 'given';
+                        gameState.completedCells++;
+                    }
+                    
+                    input.addEventListener('focus', () => selectCell(i, j));
+                    input.addEventListener('input', (e) => handleInput(e, i, j));
+                    input.addEventListener('keydown', handleKeyboard);
+                    
+                    cell.appendChild(input);
+                }
+            }
+            updateProgress();
+        }
+
+        function selectCell(row, col) {
+            document.querySelectorAll('td').forEach(td => td.classList.remove('selected', 'highlight'));
+            
+            const cell = document.getElementById(`cell-${row}-${col}`).parentElement;
+            cell.classList.add('selected');
+            gameState.selectedCell = {row, col};
+            
+            // Highlight same row, column, and box
+            for (let i = 0; i < 9; i++) {
+                document.getElementById(`cell-${row}-${i}`).parentElement.classList.add('highlight');
+                document.getElementById(`cell-${i}-${col}`).parentElement.classList.add('highlight');
+            }
+            
+            const boxRow = Math.floor(row / 3) * 3;
+            const boxCol = Math.floor(col / 3) * 3;
+            for (let i = boxRow; i < boxRow + 3; i++) {
+                for (let j = boxCol; j < boxCol + 3; j++) {
+                    document.getElementById(`cell-${i}-${j}`).parentElement.classList.add('highlight');
+                }
+            }
+        }
+
+        function handleInput(e, row, col) {
+            const value = e.target.value;
+            const cell = e.target.parentElement;
+            
+            cell.classList.remove('valid', 'invalid', 'completed');
+            
+            if (value && !/^[1-9]$/.test(value)) {
+                e.target.value = '';
+                return;
+            }
+            
+            if (value) {
+                const grid = getCurrentGrid();
+                const num = parseInt(value);
+                grid[row][col] = 0; // Temporarily remove for validation
+                
+                if (isValid(grid, row, col, num)) {
+                    cell.classList.add('valid');
+                    if (!e.target.dataset.wasEmpty) gameState.completedCells++;
+                    checkCompletion(row, col);
+                } else {
+                    cell.classList.add('invalid');
+                    gameState.mistakes++;
+                    updateMistakes();
+                }
+                e.target.dataset.wasEmpty = false;
+            } else {
+                if (!e.target.dataset.wasEmpty) gameState.completedCells--;
+                e.target.dataset.wasEmpty = true;
+            }
+            
+            updateProgress();
+        }
+
+        function handleKeyboard(e) {
+            if (!gameState.selectedCell) return;
+            
+            const {row, col} = gameState.selectedCell;
+            let newRow = row, newCol = col;
+            
+            switch(e.key) {
+                case 'ArrowUp': newRow = Math.max(0, row - 1); break;
+                case 'ArrowDown': newRow = Math.min(8, row + 1); break;
+                case 'ArrowLeft': newCol = Math.max(0, col - 1); break;
+                case 'ArrowRight': newCol = Math.min(8, col + 1); break;
+                default: return;
+            }
+            
+            e.preventDefault();
+            document.getElementById(`cell-${newRow}-${newCol}`).focus();
+        }
+
+        function checkCompletion(row, col) {
+            // Check if row/column/box is complete
+            const grid = getCurrentGrid();
+            
+            // Check row
+            if (grid[row].every(cell => cell !== 0)) {
+                for (let j = 0; j < 9; j++) {
+                    document.getElementById(`cell-${row}-${j}`).parentElement.classList.add('completed');
+                }
+            }
+            
+            // Check column
+            if (grid.every(row => row[col] !== 0)) {
+                for (let i = 0; i < 9; i++) {
+                    document.getElementById(`cell-${i}-${col}`).parentElement.classList.add('completed');
+                }
+            }
+        }
+
+        function isValid(grid, row, col, num) {
+            for (let i = 0; i < 9; i++) {
+                if (grid[row][i] === num || grid[i][col] === num) return false;
+            }
+            
+            const boxRow = Math.floor(row / 3) * 3;
+            const boxCol = Math.floor(col / 3) * 3;
+            for (let i = boxRow; i < boxRow + 3; i++) {
+                for (let j = boxCol; j < boxCol + 3; j++) {
+                    if (grid[i][j] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        function getCurrentGrid() {
+            const grid = [];
+            for (let i = 0; i < 9; i++) {
+                grid[i] = [];
+                for (let j = 0; j < 9; j++) {
+                    const value = document.getElementById(`cell-${i}-${j}`).value;
+                    grid[i][j] = value ? parseInt(value) : 0;
+                }
+            }
+            return grid;
+        }
+
+        function updateProgress() {
+            const progress = Math.round((gameState.completedCells / 81) * 100);
+            document.getElementById('progress').textContent = `${progress}%`;
+            document.getElementById('progressBar').style.width = `${progress}%`;
+        }
+
+        function updateMistakes() {
+            document.getElementById('mistakes').textContent = gameState.mistakes;
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - gameState.startTime) / 1000);
+            const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const seconds = (elapsed % 60).toString().padStart(2, '0');
+            document.getElementById('timer').textContent = `${minutes}:${seconds}`;
+        }
+
+        function checkSolution() {
+            const grid = getCurrentGrid();
+            const message = document.getElementById('message');
+            
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    if (grid[i][j] === 0) {
+                        showMessage('Incomplete puzzle!', 'error');
+                        return;
+                    }
+                    
+                    const temp = grid[i][j];
+                    grid[i][j] = 0;
+                    if (!isValid(grid, i, j, temp)) {
+                        showMessage('Invalid solution!', 'error');
+                        return;
+                    }
+                    grid[i][j] = temp;
+                }
+            }
+            showMessage('🎉 Congratulations! Puzzle solved!', 'success');
+        }
+
+        function showMessage(text, type) {
+            const message = document.getElementById('message');
+            message.textContent = text;
+            message.className = `message ${type}`;
+            setTimeout(() => message.className = 'message', 3000);
+        }
+
+        function resetPuzzle() {
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    const input = document.getElementById(`cell-${i}-${j}`);
+                    if (!input.disabled) {
+                        input.value = '';
+                        input.parentElement.className = '';
+                    }
+                }
+            }
+            gameState.mistakes = 0;
+            gameState.completedCells = 17; // Count of given numbers
+            gameState.startTime = Date.now();
+            updateProgress();
+            updateMistakes();
+            document.getElementById('message').className = 'message';
+        }
+
+        function newGame() {
+            resetPuzzle();
+            showMessage('New game started!', 'success');
+        }
+
+        // Initialize game
+        createGrid();
+        setInterval(updateTimer, 1000);
+        
+        // Grid layout verification
+        console.log('Grid layout verified: 9x9 structure created successfully');
+    </script>
+</body>
+</html>

@@ -38,7 +38,8 @@ class SudokuStack(Stack):
             sources=[s3deploy.Source.asset(".", exclude=["venv/**", "cdk.out/**", "*.pyc", "__pycache__/**"])],
             destination_bucket=bucket,
             distribution=distribution,
-            distribution_paths=["/*"]
+            distribution_paths=["/*"],
+            prune=False
         )
 
         # Output CloudFront URL
